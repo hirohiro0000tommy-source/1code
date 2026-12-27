@@ -3,6 +3,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
+const crypto = require("crypto");
 
 const root = path.join(__dirname, "..");
 const port = 8890 + Math.floor(Math.random() * 1000);
@@ -10,6 +11,12 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "partyfinder-smoke-"));
 const validDiscordClientId = "123456789012345678";
 const validDiscordClientSecret = "valid-discord-secret-123456789";
 const validAdminAccountIds = "discord:123456789012345678";
+
+function testSession(id = "smoke-user", name = "SmokeUser") {
+  const payload = Buffer.from(JSON.stringify({ id, name, exp: Date.now() + 3600000 })).toString("base64url");
+  const signature = crypto.createHmac("sha256", "local-session-secret").update(payload).digest("base64url");
+  return `pf_session=${payload}.${signature}`;
+}
 
 function request(pathname, options = {}) {
   const body = options.body ? JSON.stringify(options.body) : "";
@@ -22,6 +29,7 @@ function request(pathname, options = {}) {
       headers: {
         "content-type": "application/json",
         "content-length": Buffer.byteLength(body),
+        cookie: testSession(options.accountId || "smoke-user", options.displayName || "SmokeUser"),
         "x-account-id": options.accountId || "smoke-user",
         "x-display-name": options.displayName || "SmokeUser",
         "x-admin-pin": options.adminPin || "",
@@ -61,6 +69,7 @@ function requestRaw(pathname, options = {}) {
       path: pathname,
       method: options.method || "GET",
       headers: {
+        cookie: testSession(),
         ...(rawBody ? {
           "content-type": options.contentType || "application/json",
           "content-length": Buffer.byteLength(rawBody)
@@ -237,7 +246,7 @@ async function run() {
     assert(oversizedBody.statusCode === 413 && oversizedBody.body.includes("request body too large"), "oversized json should return 413");
 
     const me = await request("/api/me");
-    assert(me.account === null, "guest session should be empty");
+    assert(me.account?.id === "smoke-user", "session account missing");
     assert(typeof me.discordConfigured === "boolean", "discord configured flag missing");
     assert(me.role === "user", "guest role should be user");
     const emptyUserData = await request("/api/me/data");
@@ -1658,6 +1667,7 @@ async function run() {
     const backup = await request("/api/admin/export", { adminPin: "admin" });
     assert(backup.format === "partyfinder-backup-v1", "backup format failed");
     assert(/^sha256:[0-9a-f]{64}$/.test(backup.checksum), "backup checksum missing");
+    assert(backup.checksum === `sha256:${crypto.createHash("sha256").update(JSON.stringify(backup.data)).digest("hex")}`, "backup checksum does not match exported data");
     assert(Array.isArray(backup.data.recruitments), "backup recruitments missing");
     assert(Array.isArray(backup.data.threads), "backup threads missing");
 

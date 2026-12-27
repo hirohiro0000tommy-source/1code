@@ -119,6 +119,10 @@ async function main() {
     console.error("status.json ok flag is not true");
     process.exit(1);
   }
+  if (status.ready !== true) {
+    console.error("Service is not ready");
+    process.exit(1);
+  }
 }
 
 main().catch(error => {

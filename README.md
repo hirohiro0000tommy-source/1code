@@ -203,6 +203,7 @@ GET /readyz
 ```
 
 It returns a compact JSON readiness result and uses HTTP 503 when the app is reachable but not ready.
+An external uptime monitor should check `/readyz` for HTTP 200 and `ready: true`, with a timeout long enough for a sleeping free instance to wake. `/healthz` alone does not verify database availability. Configure a real alert destination with the monitoring provider; `npm run ops:watch` is a temporary manual check, not a persistent monitor.
 
 Use this endpoint for safe public status checks:
 

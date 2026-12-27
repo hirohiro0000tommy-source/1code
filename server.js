@@ -817,14 +817,15 @@ function parseCookies(req) {
 }
 
 function sessionCookie(account) {
+  const lifetime = account.id.startsWith("guest:") ? 60 * 60 * 24 * 365 : 60 * 60 * 24 * 30;
   const payload = base64url(JSON.stringify({
     id: account.id,
     name: account.name,
     discord: account.discord || "",
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 30
+    exp: Date.now() + 1000 * lifetime
   }));
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `pf_session=${payload}.${sign(payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
+  return `pf_session=${payload}.${sign(payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${lifetime}${secure}`;
 }
 
 function clearSessionCookie() {
@@ -1286,7 +1287,8 @@ function publicItem(item, viewerId = "", viewerIsAdmin = false) {
     isOfficial: isBotOwned,
     participantCount: Array.isArray(item.participants) ? item.participants.length : 0,
     viewerOwned: !!item.ownerAccountId && item.ownerAccountId === viewerId,
-    canMessage: !!item.ownerAccountId && !isBotOwned && item.ownerAccountId !== viewerId,
+    canMessage: !!viewerId && !!item.ownerAccountId && !isBotOwned && item.ownerAccountId !== viewerId
+      && (!/^(guest:|discord:)/.test(viewerId) || /^(guest:|discord:)/.test(item.ownerAccountId)),
     viewerJoined: Array.isArray(item.participants) ? item.participants.some(participant => participant.accountId === viewerId) : false,
     participants: Array.isArray(item.participants) ? item.participants.map(participant => ({
       name: participant.name,
@@ -3385,7 +3387,7 @@ function backupPayload(db) {
     exportedAt: new Date().toISOString(),
     format: "partyfinder-backup-v1",
     checksum: `sha256:${crypto.createHash("sha256").update(dataJson).digest("hex")}`,
-    data: db
+    data: JSON.parse(dataJson)
   };
 }
 
@@ -3959,7 +3961,7 @@ function publishBotDrafts(db, drafts, req, max = 16) {
 async function runHotTopicBot(reason = "interval") {
   if (writePaused) return { ok: false, skipped: "write_paused", published: [] };
   const db = await readDb();
-  const req = { headers: { "x-account-id": "bot:trend", "x-display-name": "トレンド" } };
+  const req = { headers: { cookie: sessionCookie({ id: "bot:trend", name: "トレンド" }).split(";")[0] } };
   const now = Date.now();
   const dayStart = dayNumber(now) * 24 * 60 * 60 * 1000;
   const alreadyToday = (db.threads || []).filter(item =>
@@ -4012,21 +4014,22 @@ function findCollection(db, type) {
 }
 
 function accountId(req) {
-  return cleanText(sessionAccount(req)?.id || req.headers["x-account-id"], 120) || "anonymous";
+  return cleanText(sessionAccount(req)?.id, 120) || "";
 }
 
 function authorName(req) {
-  return cleanText(sessionAccount(req)?.name || req.headers["x-display-name"], 40) || "Anonymous";
+  const session = sessionAccount(req);
+  return cleanText(session?.id?.startsWith("guest:") ? req.headers["x-display-name"] : session?.name, 40) || "Anonymous";
 }
 
 function isAdmin(req) {
   const pinMatches = cleanText(req.headers["x-admin-pin"], 80) === adminPin;
-  const id = accountId(req);
+  const id = sessionAccount(req)?.id || "";
   return pinMatches || adminAccountIds.has(id);
 }
 
 function isModerator(req) {
-  return moderatorAccountIds.has(accountId(req));
+  return moderatorAccountIds.has(sessionAccount(req)?.id || "");
 }
 
 function isStaff(req) {
@@ -4086,6 +4089,13 @@ function ensureDiscordConfig(res) {
 }
 
 async function handleAuth(req, res, url) {
+  if (req.method === "POST" && url.pathname === "/auth/guest") {
+    if (!verifyWriteOrigin(req, res)) return;
+    const existing = sessionAccount(req);
+    const account = existing || { id: `guest:${crypto.randomUUID()}`, name: "Anonymous", discord: "" };
+    sendJsonWithHeaders(res, 200, { id: account.id }, existing ? {} : { "set-cookie": sessionCookie(account) });
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/auth/discord/start") {
     if (!ensureDiscordConfig(res)) return;
     const state = crypto.randomBytes(24).toString("base64url");
@@ -4228,6 +4238,10 @@ function rateLimit(req, res, url) {
 }
 
 async function handleApi(req, res, url) {
+  if (!sessionAccount(req) && !(req.method === "GET" && ["/api/state", "/api/health"].includes(url.pathname))) {
+    sendJson(res, 401, { error: "session required" });
+    return;
+  }
   if (!verifyWriteOrigin(req, res)) return;
   if (!verifyBetaAccess(req, res, url)) return;
   if (!verifyBetaWritePause(req, res, url)) return;
@@ -5034,6 +5048,10 @@ async function handleApi(req, res, url) {
       sendJson(res, 400, { error: "recipient is unavailable" });
       return;
     }
+    if (/^(guest:|discord:)/.test(senderId) && !/^(guest:|discord:)/.test(recipientId)) {
+      sendJson(res, 409, { error: "recipient needs a verified session" });
+      return;
+    }
     if (recipientId === senderId) {
       sendJson(res, 400, { error: "cannot message yourself" });
       return;
@@ -5597,7 +5615,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (["GET", "HEAD"].includes(req.method) && url.pathname === "/readyz") {
-      const db = await readDb();
+      let db;
+      try {
+        db = await readDb();
+      } catch (error) {
+        console.error(`Red Thread readiness storage check failed: ${error.message}`);
+        sendJson(res, 503, { ok: false, ready: false, checks: [{ label: "storage", ok: false }], generatedAt: Date.now() });
+        return;
+      }
       const health = healthSnapshot(db);
       sendJson(res, health.ready ? 200 : 503, {
         ok: health.ready,
@@ -5656,9 +5681,16 @@ validateRuntimeConfig();
 startEventLoopMonitor();
 startRateBucketCleanup();
 
-server.listen(port, async () => {
+async function startServer() {
   await store.ensureDb();
   await ensureOfficialArticles();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  });
   if (hotTopicBotEnabled) {
     runHotTopicBot("startup").catch(error => {
       runtimeMetrics.lastErrorAt = Date.now();
@@ -5672,7 +5704,7 @@ server.listen(port, async () => {
     }, hotTopicBotIntervalMs).unref();
   }
   console.log(`Red Thread startup ${JSON.stringify(startupSummary())}`);
-});
+}
 
 function shutdown(signal) {
   console.log(`Red Thread received ${signal}; shutting down`);
@@ -5705,3 +5737,8 @@ process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("uncaughtException", error => fatalShutdown("uncaughtException", error));
 process.once("unhandledRejection", error => fatalShutdown("unhandledRejection", error));
+
+startServer().catch(error => {
+  console.error(`Red Thread startup failed: ${error.stack || error.message}`);
+  process.exit(1);
+});

@@ -18,6 +18,7 @@ function normalizeData(data) {
     "reports",
     "inquiries",
     "announcements",
+    "articles",
     "bannedAccounts",
     "moderationEvents",
     "deletedItems",

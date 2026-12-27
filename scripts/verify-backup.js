@@ -54,6 +54,7 @@ const requiredArrays = [
   "reports",
   "inquiries",
   "announcements",
+  "articles",
   "bannedAccounts",
   "moderationEvents",
   "deletedItems",
@@ -70,6 +71,7 @@ for (const key of requiredArrays) {
 const summary = {
   recruitments: backup.data.recruitments.length,
   threads: backup.data.threads.length,
+  articles: backup.data.articles.length,
   messages: backup.data.messages.length,
   reports: backup.data.reports.length,
   inquiries: backup.data.inquiries.length,

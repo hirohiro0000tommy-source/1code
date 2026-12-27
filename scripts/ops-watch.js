@@ -4,7 +4,7 @@ const https = require("https");
 const rawBaseUrl = process.argv[2] || process.env.LIVE_BASE_URL || process.env.PUBLIC_BASE_URL || "http://127.0.0.1:8787";
 const intervalMs = Math.max(5_000, Math.min(300_000, Number(process.env.OPS_WATCH_INTERVAL_MS || 30_000)));
 const durationMs = Math.max(intervalMs, Math.min(24 * 60 * 60 * 1000, Number(process.env.OPS_WATCH_DURATION_MS || 5 * 60 * 1000)));
-const timeoutMs = Math.max(2_000, Math.min(60_000, Number(process.env.OPS_WATCH_TIMEOUT_MS || 12_000)));
+const timeoutMs = Math.max(2_000, Math.min(120_000, Number(process.env.OPS_WATCH_TIMEOUT_MS || 75_000)));
 
 function parseBaseUrl(value) {
   try {
@@ -61,18 +61,10 @@ function sleep(ms) {
 function resultOk(result) {
   if (!result.ok) return false;
   if (result.pathname === "/healthz") return result.status === 200 && result.body.trim() === "ok";
-  if (result.pathname === "/status.json") {
+  if (result.pathname === "/readyz") {
     try {
       const status = JSON.parse(result.body);
       return result.status === 200 && status.ok === true && status.ready === true;
-    } catch {
-      return false;
-    }
-  }
-  if (result.pathname === "/api/health") {
-    try {
-      const health = JSON.parse(result.body);
-      return result.status === 200 && health.ok === true && typeof health.runtime?.requestCount === "number";
     } catch {
       return false;
     }
@@ -90,8 +82,7 @@ function lineFor(result) {
 async function sample(baseUrl) {
   const results = await Promise.all([
     request(baseUrl, "/healthz"),
-    request(baseUrl, "/status.json"),
-    request(baseUrl, "/api/health")
+    request(baseUrl, "/readyz")
   ]);
   const ok = results.every(resultOk);
   console.log(`[${new Date().toLocaleTimeString("ja-JP")}] ${ok ? "ready" : "attention"}`);

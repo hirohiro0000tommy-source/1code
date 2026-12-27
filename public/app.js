@@ -887,8 +887,12 @@ function collectionForType(type) {
 
 function renderItemLists(type) {
   normalizeViewerFlags();
-  renderActivitySummaries();
-  renderQuickSections();
+  if (type === "recruitments") {
+    renderActivityStrip("#gameActivity", countBy(state.recruitments.filter(item => item.status !== "closed"), "game"), "game");
+    renderQuickSections();
+  } else if (type === "threads") {
+    renderActivityStrip("#chatActivity", countBy(state.threads, "category"), "category");
+  }
   renderWeeklySummary();
   const activeView = activeViewId();
   if (type === "threads") {
@@ -944,7 +948,7 @@ function restoreStateItem(type, previous) {
 
 async function syncServerAccount() {
   const data = await api("/api/me");
-  if (data.account) saveAccount({ ...account, ...data.account, profile: account.profile || loadProfile() });
+  if (data.account) saveAccount({ ...account, ...data.account, name: data.account.id.startsWith("guest:") ? account.name : data.account.name, profile: account.profile || loadProfile() });
   account.suspension = data.suspension || { active: false };
   betaAccess.required = !!data.betaAccessRequired;
   betaAccess.granted = !!data.betaAccessGranted;
@@ -1527,14 +1531,6 @@ function renderQuickSections() {
   const hot = hotRecruitments();
   const games = countBy(state.recruitments.filter(item => item.status !== "closed"), "game").slice(0, 6);
   container.innerHTML = `
-    <div class="quick-card guide">
-      <div class="quick-card-head"><strong>掲示板として気軽に使えます</strong><span>プロフィールを作り込む前に、募集を眺める、返信する、短く募集を書く。まずはそれだけで大丈夫です。</span></div>
-      <div class="quick-list">
-        <button type="button" data-guide-jump="recruitment"><strong>募集を書く</strong><span>ゲームと雰囲気だけでも投稿できます</span></button>
-        <button type="button" data-guide-jump="active"><strong>動きを見る</strong><span>返信やいいねがある募集を確認</span></button>
-        <button type="button" data-guide-jump="profile"><strong>プロフィール</strong><span>年齢・VC・遊ぶゲームを任意で設定</span></button>
-      </div>
-    </div>
     <div class="quick-card">
       <div class="quick-card-head"><strong>今日遊べる募集</strong><span>${today.length ? "直近で動きがある募集です。" : "動きが出たらここに表示されます。"}</span></div>
       <div class="quick-list">${today.map(item => quickPostButton(item, "recruitments")).join("") || `<span class="muted">まだありません</span>`}</div>
@@ -5784,7 +5780,7 @@ $("#loginToggleButton").addEventListener("click", () => $("#accountPanel").class
 $("#loginForm").addEventListener("submit", event => {
   event.preventDefault();
   saveAccount({
-    id: `user:${$("#loginNameInput").value.trim() || "Player"}`,
+    ...account,
     name: $("#loginNameInput").value.trim() || "Player",
     discord: "",
     profile: account.profile || loadProfile()
@@ -5850,9 +5846,13 @@ $("#discordLoginButton").addEventListener("click", () => {
   window.location.href = "/auth/discord/start";
 });
 $("#logoutButton").addEventListener("click", async () => {
-  await api("/auth/logout", { method: "POST" }).catch(() => null);
-  const guest = { id: crypto.randomUUID(), name: "Anonymous", discord: "", profile: account.profile || loadProfile() };
-  saveAccount(guest);
+  if (!account.id.startsWith("guest:")) {
+    await api("/auth/logout", { method: "POST" });
+    await api("/auth/guest", { method: "POST" });
+    await syncServerAccount();
+  }
+  saveAccount({ ...account, name: "Anonymous", discord: "" });
+  await loadState();
   renderAll();
 });
 ["#searchInput", "#sortInput", "#gameFilter", "#platformFilter", "#voiceFilter", "#rankFilter", "#styleFilter"].forEach(selector => {
@@ -5901,10 +5901,10 @@ async function init() {
   bindFormDraft(threadDraftKey, threadDraftFields);
   const savedAdminPin = restoreAdminPin();
   updateFormStatus();
+  await api("/auth/guest", { method: "POST" });
+  await syncServerAccount();
   loadCachedState();
-  const accountSync = syncServerAccount().catch(() => null);
-  const stateSync = loadState();
-  await Promise.all([accountSync, stateSync]);
+  await loadState();
   if (operatorMode) switchView("adminView");
   renderAccount();
   renderBetaAccess();

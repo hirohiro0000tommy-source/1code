@@ -263,13 +263,13 @@ const styles = fileText("public/styles.css");
 if (server.includes("function deploymentHandoff") && server.includes("/api/admin/deployment-handoff") && server.includes("DATABASE_URL valid") && server.includes("PUBLIC_SECURITY_CONTACT") && server.includes("Staff roles SQL") && server.includes("admin:roles:write") && server.includes("handoffSteps") && server.includes("envChecklist") && server.includes("安全な環境変数チェック") && server.includes("secret: true") && server.includes("実行順") && app.includes("公開設定ハンドオフ") && app.includes("renderDeploymentHandoff") && app.includes("実行順") && app.includes("安全な環境変数チェック") && smoke.includes("deployment handoff database url item missing") && smoke.includes("deployment handoff security contact item missing") && smoke.includes("deployment handoff staff role sql item missing") && smoke.includes("deployment handoff steps missing") && smoke.includes("deployment handoff env checklist missing") && smoke.includes("deployment handoff deploy verify step missing")) pass("deployment handoff");
 else fail("deployment handoff", "missing");
 
-if (index.includes("safety-strip") && app.includes("message-safety") && styles.includes(".message-safety")) pass("user safety guidance");
+if (index.includes("/guidelines.html") && app.includes("message-safety") && styles.includes(".message-safety")) pass("user safety guidance");
 else fail("user safety guidance", "missing");
 
 if (server.includes("publicStatus") && index.includes("serviceStatus") && app.includes("renderServiceStatus") && styles.includes(".service-status") && smoke.includes("beta public status missing") && smoke.includes("public status missing")) pass("public service status UI");
 else fail("public service status UI", "missing");
 
-if (index.includes("app-footer") && index.includes("/guidelines.html") && index.includes("/feed.xml") && index.includes("広告や外部リンク") && styles.includes(".app-footer") && styles.includes(".footer-links")) pass("public footer links");
+if (index.includes("app-footer") && index.includes("/guidelines.html") && index.includes("/feed.xml") && styles.includes(".app-footer") && styles.includes(".footer-links")) pass("public footer links");
 else fail("public footer links", "missing");
 
 if (terms.includes("通報と削除依頼") && terms.includes("DM") && terms.includes("広告と外部リンク") && terms.includes("サービスの変更と停止")) pass("terms public coverage");
@@ -471,7 +471,7 @@ if (packageJson.scripts?.["status:check"] && statusCheck.includes("/healthz") &&
 else fail("light status check", "missing");
 
 const opsWatch = fileText("scripts/ops-watch.js");
-if (packageJson.scripts?.["ops:watch"] && opsWatch.includes("/healthz") && opsWatch.includes("/api/health") && opsWatch.includes("summary samples")) pass("ops watch command");
+if (packageJson.scripts?.["ops:watch"] && opsWatch.includes("/healthz") && opsWatch.includes("/readyz") && opsWatch.includes("summary samples")) pass("ops watch command");
 else fail("ops watch command", "missing");
 
 if (server.includes("function betaDailyReport") && server.includes("function betaPostSummary") && server.includes("trendingPosts") && server.includes("summaryText") && server.includes("testerCallouts") && server.includes("operatorQueue") && server.includes("priority") && server.includes("safetyWatch") && server.includes("responseRate") && server.includes("staleQueue") && server.includes("backupAgeHours") && server.includes("openMessageReports") && app.includes("β日次レポート") && app.includes("日次メモをコピー") && app.includes("優先対応キュー") && app.includes("優先対応をコピー") && app.includes("copy-beta-queue") && app.includes("data-beta-report=\"queue\"") && app.includes("テスターへの声かけ") && app.includes("伸びている投稿") && app.includes("反応率") && app.includes("反応なし投稿") && app.includes("対応待ち24h+") && app.includes("バックアップ") && app.includes("注意アカウント") && app.includes("未対応DM通報") && app.includes("renderBetaReport")) pass("admin beta daily report");

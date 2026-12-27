@@ -34,6 +34,7 @@
     "reset:data": "node scripts/reset-local-data.js",
     "secrets": "node scripts/generate-secrets.js",
     "smoke": "node scripts/smoke-test.js",
+    "test:identity": "node scripts/identity-security-test.js",
     "status:check": "node scripts/status-check.js"
   }
 }

@@ -11,6 +11,7 @@ This guide explains how to restore a 1code backup safely.
    - `checksum: "sha256:..."`
    - `data.recruitments`
    - `data.threads`
+   - `data.articles`
    - `data.messages`
    - `data.reports`
    - `data.adSlots`
@@ -46,6 +47,7 @@ Restart the server after restoring.
 ## Postgres/Supabase restore
 
 For production Postgres/Supabase, prefer importing through SQL rather than editing tables by hand.
+The local JSON backup command does not back up the production database. An application export is not a complete PostgreSQL backup: it does not include database roles, schema, extensions, or every profile. Verify a provider-level database backup separately, restrict access because it contains private messages and reports, and test restoration in an isolated project.
 
 Recommended flow:
 
